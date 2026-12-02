@@ -1,0 +1,6 @@
+{
+  "name": "Karobar Khata — Stock, Ledger & Invoices",
+  "description": "Android-style business app for managing stock inventory, customer/supplier ledgers, printable invoices, and Google Drive cloud backups.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

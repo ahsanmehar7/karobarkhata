@@ -1,0 +1,679 @@
+{
+  "entities": {
+    "UserWorkspace": {
+      "title": "UserWorkspace",
+      "description": "Private per-user business settings and multi-device sync root document.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the workspace owner."
+        },
+        "businessName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "ownerName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "address": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "currency": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 12
+        },
+        "defaultTaxPercent": {
+          "type": "number"
+        },
+        "lowStockThreshold": {
+          "type": "number"
+        },
+        "language": {
+          "type": "string",
+          "enum": ["ur", "roman", "en"]
+        },
+        "lastCloudBackupAt": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "memberIds": {
+          "type": "array",
+          "description": "Bounded list of up to 10 QR-linked companion Firebase Auth UIDs authorized by the owner."
+        },
+        "linkedWorkspaceOwnerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Optional owner UID of a shared workspace this user has linked to via QR pairing."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "businessName",
+        "ownerName",
+        "phone",
+        "address",
+        "currency",
+        "defaultTaxPercent",
+        "lowStockThreshold",
+        "language",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SyncedDevice": {
+      "title": "SyncedDevice",
+      "description": "Registered device linked to a user's multi-device business workspace.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "deviceName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "platform": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "memberUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "memberIds": {
+          "type": "array",
+          "description": "Bounded list of up to 10 linked workspace member UIDs."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "lastSeenAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "deviceName", "platform", "createdAt", "lastSeenAt"]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Inventory product with unique SKU and stock quantity.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "sku": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "category": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "unit": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "purchasePrice": {
+          "type": "number"
+        },
+        "salePrice": {
+          "type": "number"
+        },
+        "quantity": {
+          "type": "number"
+        },
+        "minStock": {
+          "type": "number"
+        },
+        "updatedDate": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "memberIds": {
+          "type": "array",
+          "description": "Bounded list of up to 10 linked workspace member UIDs."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "name",
+        "sku",
+        "category",
+        "unit",
+        "purchasePrice",
+        "salePrice",
+        "quantity",
+        "minStock",
+        "updatedDate",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "StockMovement": {
+      "title": "StockMovement",
+      "description": "Audit record of a stock-in or stock-out inventory change.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "productId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "productName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "type": {
+          "type": "string",
+          "enum": ["in", "out"]
+        },
+        "quantity": {
+          "type": "number"
+        },
+        "reason": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "date": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "memberIds": {
+          "type": "array",
+          "description": "Bounded list of up to 10 linked workspace member UIDs."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "productId",
+        "productName",
+        "type",
+        "quantity",
+        "reason",
+        "date",
+        "createdAt"
+      ]
+    },
+    "Party": {
+      "title": "Party",
+      "description": "Customer or supplier account in the party ledger.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "type": {
+          "type": "string",
+          "enum": ["customer", "supplier"]
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "whatsapp": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "altPhone": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 140
+        },
+        "contactPerson": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "city": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "address": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "openingBalance": {
+          "type": "number"
+        },
+        "createdDate": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "memberIds": {
+          "type": "array",
+          "description": "Bounded list of up to 10 linked workspace member UIDs."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "name",
+        "type",
+        "phone",
+        "address",
+        "openingBalance",
+        "createdDate",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LedgerEntry": {
+      "title": "LedgerEntry",
+      "description": "Single debit or credit transaction linked to a party.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "partyId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "type": {
+          "type": "string",
+          "enum": ["given", "received"]
+        },
+        "amount": {
+          "type": "number"
+        },
+        "date": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "method": {
+          "type": "string",
+          "enum": ["cash", "bank", "easypaisa", "jazzcash", "cheque"]
+        },
+        "invoiceId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "attachments": {
+          "type": "array",
+          "description": "Bounded list of up to 3 lightweight payment/bill attachment metadata objects."
+        },
+        "memberIds": {
+          "type": "array",
+          "description": "Bounded list of up to 10 linked workspace member UIDs."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "partyId",
+        "type",
+        "amount",
+        "date",
+        "note",
+        "method",
+        "createdAt"
+      ]
+    },
+    "LedgerAttachment": {
+      "title": "LedgerAttachment",
+      "description": "Compressed payment receipt or bill copy stored in a separate subcollection to keep ledger list queries fast.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "entryId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "partyId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "mimeType": {
+          "type": "string",
+          "enum": ["image/jpeg", "image/png", "image/webp", "application/pdf"]
+        },
+        "size": {
+          "type": "number"
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["payment", "bill"]
+        },
+        "dataUrl": {
+          "type": "string",
+          "minLength": 28,
+          "maxLength": 500000
+        },
+        "memberIds": {
+          "type": "array",
+          "description": "Bounded list of up to 10 linked workspace member UIDs."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "entryId",
+        "partyId",
+        "name",
+        "mimeType",
+        "size",
+        "kind",
+        "dataUrl",
+        "createdAt"
+      ]
+    },
+    "Invoice": {
+      "title": "Invoice",
+      "description": "Sale invoice or purchase bill with bounded line items.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "invoiceNumber": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "type": {
+          "type": "string",
+          "enum": ["sale", "purchase"]
+        },
+        "date": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "partyId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "partyName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "partyPhone": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "items": {
+          "type": "array",
+          "description": "Bounded list of 1 to 50 invoice line item objects."
+        },
+        "subtotal": {
+          "type": "number"
+        },
+        "discount": {
+          "type": "number"
+        },
+        "taxPercent": {
+          "type": "number"
+        },
+        "taxAmount": {
+          "type": "number"
+        },
+        "grandTotal": {
+          "type": "number"
+        },
+        "paidAmount": {
+          "type": "number"
+        },
+        "paymentMethod": {
+          "type": "string",
+          "enum": ["cash", "bank", "easypaisa", "jazzcash", "cheque"]
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "memberIds": {
+          "type": "array",
+          "description": "Bounded list of up to 10 linked workspace member UIDs."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "invoiceNumber",
+        "type",
+        "date",
+        "partyName",
+        "items",
+        "subtotal",
+        "discount",
+        "taxPercent",
+        "taxAmount",
+        "grandTotal",
+        "paidAmount",
+        "paymentMethod",
+        "notes",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "DevicePairing": {
+      "title": "DevicePairing",
+      "description": "Short-lived, single-use QR device pairing handshake document containing zero PII.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "workspaceName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "hostDeviceName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "requested", "approved", "rejected", "expired"]
+        },
+        "expiresAtMs": {
+          "type": "number"
+        },
+        "requesterUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "requesterDeviceId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "requesterDeviceName": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "requesterPlatform": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "workspaceName",
+        "hostDeviceName",
+        "status",
+        "expiresAtMs",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserWorkspace" },
+      "description": "Root workspace settings document owned strictly by userId and readable by QR-linked companion members."
+    },
+    "/users/{userId}/devices/{deviceId}": {
+      "schema": { "$ref": "#/entities/SyncedDevice" },
+      "description": "Registered devices synchronized under this user's workspace."
+    },
+    "/users/{userId}/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Stock inventory items belonging to userId."
+    },
+    "/users/{userId}/stockMovements/{movementId}": {
+      "schema": { "$ref": "#/entities/StockMovement" },
+      "description": "Stock in/out history entries belonging to userId."
+    },
+    "/users/{userId}/parties/{partyId}": {
+      "schema": { "$ref": "#/entities/Party" },
+      "description": "Customer and supplier accounts belonging to userId."
+    },
+    "/users/{userId}/ledgerEntries/{entryId}": {
+      "schema": { "$ref": "#/entities/LedgerEntry" },
+      "description": "Party debit/credit transactions belonging to userId."
+    },
+    "/users/{userId}/ledgerAttachments/{attachmentId}": {
+      "schema": { "$ref": "#/entities/LedgerAttachment" },
+      "description": "Compressed payment receipts and bill copies linked to ledger entries."
+    },
+    "/users/{userId}/invoices/{invoiceId}": {
+      "schema": { "$ref": "#/entities/Invoice" },
+      "description": "Sale invoices and purchase bills belonging to userId."
+    },
+    "/devicePairings/{pairingId}": {
+      "schema": { "$ref": "#/entities/DevicePairing" },
+      "description": "Short-lived QR code pairing session documents (non-listable, terminal-state locked)."
+    }
+  }
+}

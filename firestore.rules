@@ -1,0 +1,648 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Core Security Primitives ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && (
+        request.auth.token.email_verified == true ||
+        (
+          request.auth.token.firebase.sign_in_provider == 'phone' &&
+          request.auth.token.phone_number is string &&
+          request.auth.token.phone_number.size() >= 8 &&
+          request.auth.token.phone_number.size() <= 20
+        )
+      );
+    }
+
+    function isVerifiedOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidMemberIdsField(data) {
+      return !('memberIds' in data) || (
+        data.memberIds is list &&
+        data.memberIds.size() <= 10 &&
+        (data.memberIds.size() == 0 || data.memberIds[0] is string)
+      );
+    }
+
+    function isValidPaymentMethod(val) {
+      return val is string && val in ['cash', 'bank', 'easypaisa', 'jazzcash', 'cheque'];
+    }
+
+    function isValidAttachmentDataUrl(val) {
+      return val is string &&
+        val.size() >= 28 &&
+        val.size() <= 500000 &&
+        (
+          val[0:23] == 'data:image/jpeg;base64,' ||
+          val[0:22] == 'data:image/png;base64,' ||
+          val[0:23] == 'data:image/webp;base64,' ||
+          val[0:28] == 'data:application/pdf;base64,'
+        );
+    }
+
+    function hasWorkspaceAfter(userId) {
+      return existsAfter(/databases/$(database)/documents/users/$(userId)) &&
+        getAfter(/databases/$(database)/documents/users/$(userId)).data.ownerId == userId;
+    }
+
+    function hasWorkspace(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId)) &&
+        get(/databases/$(database)/documents/users/$(userId)).data.ownerId == userId;
+    }
+
+    function isWorkspaceMember(userId) {
+      return isSignedIn() && (
+        request.auth.uid == userId ||
+        (
+          exists(/databases/$(database)/documents/users/$(userId)) &&
+          'memberIds' in get(/databases/$(database)/documents/users/$(userId)).data &&
+          request.auth.uid in get(/databases/$(database)/documents/users/$(userId)).data.memberIds
+        )
+      );
+    }
+
+    function isVerifiedWorkspaceMember(userId) {
+      return isVerifiedUser() && (
+        request.auth.uid == userId ||
+        (
+          exists(/databases/$(database)/documents/users/$(userId)) &&
+          'memberIds' in get(/databases/$(database)/documents/users/$(userId)).data &&
+          request.auth.uid in get(/databases/$(database)/documents/users/$(userId)).data.memberIds
+        )
+      );
+    }
+
+    function canListWorkspaceDoc(userId) {
+      return isSignedIn() &&
+        existing().ownerId == userId &&
+        (
+          request.auth.uid == userId ||
+          ('memberIds' in existing() && request.auth.uid in existing().memberIds)
+        );
+    }
+
+    // --- Entity Validation Blueprints ---
+    function isValidUserWorkspace(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'businessName', 'ownerName', 'phone', 'address',
+          'currency', 'defaultTaxPercent', 'lowStockThreshold', 'language',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'businessName', 'ownerName', 'phone', 'address',
+          'currency', 'defaultTaxPercent', 'lowStockThreshold', 'language',
+          'lastCloudBackupAt', 'memberIds', 'linkedWorkspaceOwnerId',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.ownerId == userId &&
+        isValidId(data.ownerId) &&
+        isValidString(data.businessName, 1, 140) &&
+        isValidString(data.ownerName, 0, 100) &&
+        isValidString(data.phone, 0, 40) &&
+        isValidString(data.address, 0, 240) &&
+        isValidString(data.currency, 1, 12) &&
+        data.defaultTaxPercent is number && data.defaultTaxPercent >= 0 && data.defaultTaxPercent <= 100 &&
+        data.lowStockThreshold is number && data.lowStockThreshold >= 1 && data.lowStockThreshold <= 100000 &&
+        data.language is string && data.language in ['ur', 'roman', 'en'] &&
+        (!('lastCloudBackupAt' in data) || isValidString(data.lastCloudBackupAt, 0, 64)) &&
+        isValidMemberIdsField(data) &&
+        (!('linkedWorkspaceOwnerId' in data) || data.linkedWorkspaceOwnerId == '' || isValidId(data.linkedWorkspaceOwnerId)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidDevice(data, userId) {
+      return data.keys().hasAll(['ownerId', 'deviceName', 'platform', 'createdAt', 'lastSeenAt']) &&
+        data.keys().hasOnly(['ownerId', 'deviceName', 'platform', 'memberUid', 'memberIds', 'createdAt', 'lastSeenAt']) &&
+        data.ownerId == userId &&
+        isValidId(data.ownerId) &&
+        isValidString(data.deviceName, 1, 80) &&
+        isValidString(data.platform, 1, 60) &&
+        (!('memberUid' in data) || isValidId(data.memberUid)) &&
+        isValidMemberIdsField(data) &&
+        data.createdAt is timestamp &&
+        data.lastSeenAt is timestamp;
+    }
+
+    function isValidProduct(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'name', 'sku', 'category', 'unit',
+          'purchasePrice', 'salePrice', 'quantity', 'minStock',
+          'updatedDate', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'name', 'sku', 'category', 'unit',
+          'purchasePrice', 'salePrice', 'quantity', 'minStock',
+          'updatedDate', 'memberIds', 'createdAt', 'updatedAt'
+        ]) &&
+        data.ownerId == userId &&
+        isValidId(data.ownerId) &&
+        isValidString(data.name, 1, 160) &&
+        isValidString(data.sku, 1, 64) &&
+        isValidString(data.category, 0, 80) &&
+        isValidString(data.unit, 1, 40) &&
+        data.purchasePrice is number && data.purchasePrice >= 0 &&
+        data.salePrice is number && data.salePrice >= 0 &&
+        data.quantity is number && data.quantity >= 0 &&
+        data.minStock is number && data.minStock >= 0 &&
+        isValidString(data.updatedDate, 1, 32) &&
+        isValidMemberIdsField(data) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidStockMovement(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'productId', 'productName', 'type',
+          'quantity', 'reason', 'date', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'productId', 'productName', 'type',
+          'quantity', 'reason', 'date', 'memberIds', 'createdAt'
+        ]) &&
+        data.ownerId == userId &&
+        isValidId(data.ownerId) &&
+        isValidId(data.productId) &&
+        isValidString(data.productName, 1, 160) &&
+        data.type is string && data.type in ['in', 'out'] &&
+        data.quantity is number && data.quantity > 0 &&
+        isValidString(data.reason, 0, 200) &&
+        isValidString(data.date, 1, 32) &&
+        isValidMemberIdsField(data) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidParty(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'name', 'type', 'phone', 'address',
+          'openingBalance', 'createdDate', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'name', 'type', 'phone', 'whatsapp', 'altPhone',
+          'email', 'contactPerson', 'city', 'address', 'notes',
+          'openingBalance', 'createdDate', 'memberIds', 'createdAt', 'updatedAt'
+        ]) &&
+        data.ownerId == userId &&
+        isValidId(data.ownerId) &&
+        isValidString(data.name, 1, 140) &&
+        data.type is string && data.type in ['customer', 'supplier'] &&
+        isValidString(data.phone, 0, 40) &&
+        (!('whatsapp' in data) || isValidString(data.whatsapp, 0, 40)) &&
+        (!('altPhone' in data) || isValidString(data.altPhone, 0, 40)) &&
+        (!('email' in data) || isValidString(data.email, 0, 140)) &&
+        (!('contactPerson' in data) || isValidString(data.contactPerson, 0, 100)) &&
+        (!('city' in data) || isValidString(data.city, 0, 80)) &&
+        isValidString(data.address, 0, 240) &&
+        (!('notes' in data) || isValidString(data.notes, 0, 400)) &&
+        data.openingBalance is number &&
+        isValidString(data.createdDate, 1, 32) &&
+        isValidMemberIdsField(data) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidLedgerEntry(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'partyId', 'type', 'amount', 'date', 'note', 'method', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'partyId', 'type', 'amount', 'date', 'note', 'method',
+          'invoiceId', 'attachments', 'memberIds', 'createdAt'
+        ]) &&
+        data.ownerId == userId &&
+        isValidId(data.ownerId) &&
+        isValidId(data.partyId) &&
+        data.type is string && data.type in ['given', 'received'] &&
+        data.amount is number && data.amount > 0 &&
+        isValidString(data.date, 1, 32) &&
+        isValidString(data.note, 0, 300) &&
+        isValidPaymentMethod(data.method) &&
+        (!('invoiceId' in data) || isValidId(data.invoiceId)) &&
+        (!('attachments' in data) || (
+          data.attachments is list &&
+          data.attachments.size() <= 3 &&
+          (data.attachments.size() == 0 || data.attachments[0] is map)
+        )) &&
+        isValidMemberIdsField(data) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidLedgerAttachment(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'entryId', 'partyId', 'name', 'mimeType', 'size', 'kind', 'dataUrl', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'entryId', 'partyId', 'name', 'mimeType', 'size', 'kind', 'dataUrl', 'memberIds', 'createdAt'
+        ]) &&
+        data.ownerId == userId &&
+        isValidId(data.ownerId) &&
+        isValidId(data.entryId) &&
+        isValidId(data.partyId) &&
+        isValidString(data.name, 1, 160) &&
+        data.mimeType is string && data.mimeType in ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'] &&
+        data.size is number && data.size > 0 && data.size <= 380000 &&
+        data.kind is string && data.kind in ['payment', 'bill'] &&
+        isValidAttachmentDataUrl(data.dataUrl) &&
+        isValidMemberIdsField(data) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidInvoice(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'invoiceNumber', 'type', 'date', 'partyName', 'items',
+          'subtotal', 'discount', 'taxPercent', 'taxAmount', 'grandTotal',
+          'paidAmount', 'paymentMethod', 'notes', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'invoiceNumber', 'type', 'date', 'partyId', 'partyName',
+          'partyPhone', 'items', 'subtotal', 'discount', 'taxPercent',
+          'taxAmount', 'grandTotal', 'paidAmount', 'paymentMethod',
+          'notes', 'memberIds', 'createdAt', 'updatedAt'
+        ]) &&
+        data.ownerId == userId &&
+        isValidId(data.ownerId) &&
+        isValidString(data.invoiceNumber, 1, 64) &&
+        data.type is string && data.type in ['sale', 'purchase'] &&
+        isValidString(data.date, 1, 32) &&
+        (!('partyId' in data) || isValidId(data.partyId)) &&
+        isValidString(data.partyName, 1, 140) &&
+        (!('partyPhone' in data) || isValidString(data.partyPhone, 0, 40)) &&
+        data.items is list && data.items.size() >= 1 && data.items.size() <= 50 && data.items[0] is map &&
+        data.subtotal is number && data.subtotal >= 0 &&
+        data.discount is number && data.discount >= 0 &&
+        data.taxPercent is number && data.taxPercent >= 0 && data.taxPercent <= 100 &&
+        data.taxAmount is number && data.taxAmount >= 0 &&
+        data.grandTotal is number && data.grandTotal >= 0 &&
+        data.paidAmount is number && data.paidAmount >= 0 && data.paidAmount <= data.grandTotal &&
+        isValidPaymentMethod(data.paymentMethod) &&
+        isValidString(data.notes, 0, 500) &&
+        isValidMemberIdsField(data) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidDevicePairing(data) {
+      return data.keys().hasAll([
+          'ownerId', 'workspaceName', 'hostDeviceName', 'status', 'expiresAtMs', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'workspaceName', 'hostDeviceName', 'status', 'expiresAtMs',
+          'requesterUid', 'requesterDeviceId', 'requesterDeviceName', 'requesterPlatform',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        isValidString(data.workspaceName, 1, 140) &&
+        isValidString(data.hostDeviceName, 1, 80) &&
+        data.status is string && data.status in ['pending', 'requested', 'approved', 'rejected', 'expired'] &&
+        data.expiresAtMs is number && data.expiresAtMs > 0 &&
+        (!('requesterUid' in data) || isValidId(data.requesterUid)) &&
+        (!('requesterDeviceId' in data) || isValidId(data.requesterDeviceId)) &&
+        (!('requesterDeviceName' in data) || isValidString(data.requesterDeviceName, 1, 80)) &&
+        (!('requesterPlatform' in data) || isValidString(data.requesterPlatform, 1, 60)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // --- QR Device Pairing Handshake Collection (Zero PII, Non-Listable) ---
+    match /devicePairings/{pairingId} {
+      allow list: if false;
+      allow get: if isValidId(pairingId) && isVerifiedUser();
+
+      allow create: if isVerifiedUser() &&
+        isValidId(pairingId) &&
+        isValidDevicePairing(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().status == 'pending' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser() &&
+        isValidId(pairingId) &&
+        isValidDevicePairing(incoming()) &&
+        existing().status in ['pending', 'requested'] &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().workspaceName == existing().workspaceName &&
+        incoming().hostDeviceName == existing().hostDeviceName &&
+        incoming().expiresAtMs == existing().expiresAtMs &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          // Action 1: Companion Device Requests Pairing via QR Scan
+          (
+            existing().status == 'pending' &&
+            incoming().status == 'requested' &&
+            incoming().requesterUid == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'requesterUid', 'requesterDeviceId', 'requesterDeviceName', 'requesterPlatform', 'updatedAt'
+            ])
+          ) ||
+          // Action 2: Same-Account Second Device Instant Link
+          (
+            request.auth.uid == existing().ownerId &&
+            existing().status == 'pending' &&
+            incoming().status == 'approved' &&
+            incoming().requesterUid == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'requesterUid', 'requesterDeviceId', 'requesterDeviceName', 'requesterPlatform', 'updatedAt'
+            ])
+          ) ||
+          // Action 3: Owner Approves, Rejects, or Expires Pairing Request
+          (
+            request.auth.uid == existing().ownerId &&
+            incoming().status in ['approved', 'rejected', 'expired'] &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isVerifiedUser() && isValidId(pairingId) &&
+        existing().ownerId == request.auth.uid;
+    }
+
+    // --- Collection Rules ---
+    match /users/{userId} {
+      allow list: if false;
+      allow get: if isValidId(userId) && (
+        (isOwner(userId) && (resource == null || existing().ownerId == request.auth.uid)) ||
+        (isVerifiedUser() && resource != null && 'memberIds' in existing() && request.auth.uid in existing().memberIds)
+      );
+
+      allow create: if isVerifiedOwner(userId) &&
+        isValidId(userId) &&
+        isValidUserWorkspace(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedOwner(userId) &&
+        isValidId(userId) &&
+        isValidUserWorkspace(incoming(), userId) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          // Action: Update Business Settings
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'businessName', 'ownerName', 'phone', 'address', 'currency',
+            'defaultTaxPercent', 'lowStockThreshold', 'language',
+            'lastCloudBackupAt', 'updatedAt'
+          ]) ||
+          // Action: Quick Threshold / Language / Backup Timestamp Update
+          incoming().diff(existing()).affectedKeys().hasOnly(['lowStockThreshold', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['language', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['lastCloudBackupAt', 'updatedAt']) ||
+          // Action: Owner Grants or Revokes QR-Linked Companion Members
+          incoming().diff(existing()).affectedKeys().hasOnly(['memberIds', 'updatedAt']) ||
+          // Action: Companion Stores or Clears Linked Shared Workspace Pointer
+          incoming().diff(existing()).affectedKeys().hasOnly(['linkedWorkspaceOwnerId', 'updatedAt'])
+        );
+
+      allow delete: if isVerifiedOwner(userId) && isValidId(userId) &&
+        existing().ownerId == request.auth.uid;
+
+      // Connected Synced Devices
+      match /devices/{deviceId} {
+        allow list: if canListWorkspaceDoc(userId);
+        allow get: if isValidId(userId) && isValidId(deviceId) && isWorkspaceMember(userId) &&
+          (resource == null || existing().ownerId == userId);
+
+        allow create: if isVerifiedWorkspaceMember(userId) &&
+          isValidId(userId) && isValidId(deviceId) &&
+          isValidDevice(incoming(), userId) &&
+          incoming().createdAt == request.time &&
+          incoming().lastSeenAt == request.time &&
+          hasWorkspaceAfter(userId);
+
+        allow update: if isVerifiedWorkspaceMember(userId) &&
+          isValidId(userId) && isValidId(deviceId) &&
+          isValidDevice(incoming(), userId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          hasWorkspace(userId) &&
+          (
+            // Action: Heartbeat
+            (incoming().lastSeenAt == request.time && incoming().diff(existing()).affectedKeys().hasOnly(['lastSeenAt'])) ||
+            // Action: Rename Device
+            (incoming().lastSeenAt == request.time && incoming().diff(existing()).affectedKeys().hasOnly(['deviceName', 'platform', 'lastSeenAt'])) ||
+            // Action: Owner Syncs Member List Across Devices
+            (isVerifiedOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly(['memberIds']))
+          );
+
+        allow delete: if isVerifiedWorkspaceMember(userId) && isValidId(userId) && isValidId(deviceId) &&
+          existing().ownerId == userId && hasWorkspace(userId) &&
+          (isVerifiedOwner(userId) || ('memberUid' in existing() && existing().memberUid == request.auth.uid));
+      }
+
+      // Stock Inventory Products
+      match /products/{productId} {
+        allow list: if canListWorkspaceDoc(userId);
+        allow get: if isValidId(userId) && isValidId(productId) && isWorkspaceMember(userId) &&
+          existing().ownerId == userId;
+
+        allow create: if isVerifiedWorkspaceMember(userId) &&
+          isValidId(userId) && isValidId(productId) &&
+          isValidProduct(incoming(), userId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          hasWorkspaceAfter(userId);
+
+        allow update: if isVerifiedWorkspaceMember(userId) &&
+          isValidId(userId) && isValidId(productId) &&
+          isValidProduct(incoming(), userId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          hasWorkspace(userId) &&
+          (
+            // Action: Stock Quantity Adjustment
+            (incoming().updatedAt == request.time && incoming().diff(existing()).affectedKeys().hasOnly(['quantity', 'updatedDate', 'updatedAt'])) ||
+            // Action: Full Product Edit
+            (incoming().updatedAt == request.time && incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'sku', 'category', 'unit', 'purchasePrice', 'salePrice',
+              'quantity', 'minStock', 'updatedDate', 'updatedAt'
+            ])) ||
+            // Action: Owner Syncs Member List
+            (isVerifiedOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly(['memberIds']))
+          );
+
+        allow delete: if isVerifiedWorkspaceMember(userId) && isValidId(userId) && isValidId(productId) &&
+          existing().ownerId == userId && hasWorkspace(userId);
+      }
+
+      // Stock Movement History
+      match /stockMovements/{movementId} {
+        allow list: if canListWorkspaceDoc(userId);
+        allow get: if isValidId(userId) && isValidId(movementId) && isWorkspaceMember(userId) &&
+          existing().ownerId == userId;
+
+        allow create: if isVerifiedWorkspaceMember(userId) &&
+          isValidId(userId) && isValidId(movementId) &&
+          isValidStockMovement(incoming(), userId) &&
+          incoming().createdAt == request.time &&
+          hasWorkspaceAfter(userId) &&
+          existsAfter(/databases/$(database)/documents/users/$(userId)/products/$(incoming().productId));
+
+        allow update: if isVerifiedOwner(userId) &&
+          isValidId(userId) && isValidId(movementId) &&
+          isValidStockMovement(incoming(), userId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          hasWorkspace(userId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['memberIds']);
+
+        allow delete: if isVerifiedWorkspaceMember(userId) && isValidId(userId) && isValidId(movementId) &&
+          existing().ownerId == userId && hasWorkspace(userId);
+      }
+
+      // Customers & Suppliers (Parties & Contacts)
+      match /parties/{partyId} {
+        allow list: if canListWorkspaceDoc(userId);
+        allow get: if isValidId(userId) && isValidId(partyId) && isWorkspaceMember(userId) &&
+          existing().ownerId == userId;
+
+        allow create: if isVerifiedWorkspaceMember(userId) &&
+          isValidId(userId) && isValidId(partyId) &&
+          isValidParty(incoming(), userId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          hasWorkspaceAfter(userId);
+
+        allow update: if isVerifiedWorkspaceMember(userId) &&
+          isValidId(userId) && isValidId(partyId) &&
+          isValidParty(incoming(), userId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          hasWorkspace(userId) &&
+          (
+            // Action: Edit Party / Contact Details
+            (incoming().updatedAt == request.time && incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'type', 'phone', 'whatsapp', 'altPhone', 'email',
+              'contactPerson', 'city', 'address', 'notes', 'openingBalance', 'updatedAt'
+            ])) ||
+            // Action: Owner Syncs Member List
+            (isVerifiedOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly(['memberIds']))
+          );
+
+        allow delete: if isVerifiedWorkspaceMember(userId) && isValidId(userId) && isValidId(partyId) &&
+          existing().ownerId == userId && hasWorkspace(userId);
+      }
+
+      // Party Ledger Transactions
+      match /ledgerEntries/{entryId} {
+        allow list: if canListWorkspaceDoc(userId);
+        allow get: if isValidId(userId) && isValidId(entryId) && isWorkspaceMember(userId) &&
+          existing().ownerId == userId;
+
+        allow create: if isVerifiedWorkspaceMember(userId) &&
+          isValidId(userId) && isValidId(entryId) &&
+          isValidLedgerEntry(incoming(), userId) &&
+          incoming().createdAt == request.time &&
+          hasWorkspaceAfter(userId) &&
+          existsAfter(/databases/$(database)/documents/users/$(userId)/parties/$(incoming().partyId));
+
+        allow update: if isVerifiedWorkspaceMember(userId) &&
+          isValidId(userId) && isValidId(entryId) &&
+          isValidLedgerEntry(incoming(), userId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().partyId == existing().partyId &&
+          incoming().createdAt == existing().createdAt &&
+          hasWorkspace(userId) &&
+          (
+            // Action: Attach or Remove Payment/Bill Attachment Metadata
+            incoming().diff(existing()).affectedKeys().hasOnly(['attachments']) ||
+            // Action: Owner Syncs Member List
+            (isVerifiedOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly(['memberIds']))
+          );
+
+        allow delete: if isVerifiedWorkspaceMember(userId) && isValidId(userId) && isValidId(entryId) &&
+          existing().ownerId == userId && hasWorkspace(userId);
+      }
+
+      // Payment Receipt & Bill Copy Attachments
+      match /ledgerAttachments/{attachmentId} {
+        allow list: if canListWorkspaceDoc(userId);
+        allow get: if isValidId(userId) && isValidId(attachmentId) && isWorkspaceMember(userId) &&
+          (resource == null || existing().ownerId == userId);
+
+        allow create: if isVerifiedWorkspaceMember(userId) &&
+          isValidId(userId) && isValidId(attachmentId) &&
+          isValidLedgerAttachment(incoming(), userId) &&
+          incoming().createdAt == request.time &&
+          hasWorkspaceAfter(userId) &&
+          existsAfter(/databases/$(database)/documents/users/$(userId)/parties/$(incoming().partyId)) &&
+          existsAfter(/databases/$(database)/documents/users/$(userId)/ledgerEntries/$(incoming().entryId));
+
+        allow update: if isVerifiedOwner(userId) &&
+          isValidId(userId) && isValidId(attachmentId) &&
+          isValidLedgerAttachment(incoming(), userId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          hasWorkspace(userId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['memberIds']);
+
+        allow delete: if isVerifiedWorkspaceMember(userId) && isValidId(userId) && isValidId(attachmentId) &&
+          existing().ownerId == userId && hasWorkspace(userId);
+      }
+
+      // Sale Invoices & Purchase Bills
+      match /invoices/{invoiceId} {
+        allow list: if canListWorkspaceDoc(userId);
+        allow get: if isValidId(userId) && isValidId(invoiceId) && isWorkspaceMember(userId) &&
+          existing().ownerId == userId;
+
+        allow create: if isVerifiedWorkspaceMember(userId) &&
+          isValidId(userId) && isValidId(invoiceId) &&
+          isValidInvoice(incoming(), userId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          hasWorkspaceAfter(userId) &&
+          (!('partyId' in incoming()) || existsAfter(/databases/$(database)/documents/users/$(userId)/parties/$(incoming().partyId)));
+
+        allow update: if isVerifiedWorkspaceMember(userId) &&
+          isValidId(userId) && isValidId(invoiceId) &&
+          isValidInvoice(incoming(), userId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          hasWorkspace(userId) &&
+          (
+            // Action: Record Payment on Invoice
+            (incoming().updatedAt == request.time && incoming().diff(existing()).affectedKeys().hasOnly(['paidAmount', 'updatedAt'])) ||
+            // Action: Owner Syncs Member List
+            (isVerifiedOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly(['memberIds']))
+          );
+
+        allow delete: if isVerifiedWorkspaceMember(userId) && isValidId(userId) && isValidId(invoiceId) &&
+          existing().ownerId == userId && hasWorkspace(userId);
+      }
+    }
+  }
+}

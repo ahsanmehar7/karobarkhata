@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="ur" dir="rtl">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Karobar Khata — سٹاک، لیجر اور انوائس</title>
+    <meta name="description" content="Business app for Android, Chromebook, and desktop to manage stock inventory, customer/supplier ledgers, printable invoices, and Google Drive cloud backups." />
+    <meta property="og:title" content="Karobar Khata — Stock, Ledger & Invoices" />
+    <meta property="og:description" content="Business app for Android, Chromebook, and desktop to manage stock inventory, customer/supplier ledgers, printable invoices, and Google Drive cloud backups." />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="theme-color" content="#0F6B4A" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="KarobarKhata" />
+    <link rel="apple-touch-icon" href="/assets/aistudio/launchericon-192x192_c33b88fd.png" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/assets/aistudio/launchericon-192x192_c33b88fd.png" />
+    <link rel="icon" type="image/png" sizes="512x512" href="/assets/aistudio/launchericon-512x512_e5a133b8.png" />
+    <link rel="manifest" href="/manifest.json" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Noto+Sans+Arabic:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem('karobar_khata_theme');
+          var dark =
+            saved === 'dark' ||
+            ((saved === null || saved === 'system') &&
+              window.matchMedia('(prefers-color-scheme: dark)').matches);
+          if (dark) {
+            document.documentElement.classList.add('dark');
+            document.documentElement.style.colorScheme = 'dark';
+            var meta = document.querySelector('meta[name="theme-color"]');
+            if (meta) meta.setAttribute('content', '#0C110F');
+          }
+        } catch (e) {}
+      })();
+    </script>
+  </head>
+  <body class="bg-[#F7F8F7] dark:bg-[#0C110F] text-[#141A17] dark:text-[#EEF3F0] antialiased selection:bg-[#0F6B4A]/15 dark:selection:bg-[#34D399]/20 selection:text-[#0F6B4A] dark:selection:text-[#34D399]">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

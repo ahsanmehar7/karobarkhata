@@ -1,0 +1,89 @@
+{
+  "id": "com.karobarkhata",
+  "name": "Karobar Khata — Stock, Ledger & Invoices",
+  "short_name": "Karobarkhata",
+  "description": "For business and data entry",
+  "dir": "ltr",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["window-controls-overlay", "standalone"],
+  "orientation": "any",
+  "theme_color": "#ffffff",
+  "background_color": "#f2f3f3",
+  "categories": ["business", "finance", "productivity"],
+  "shortcuts": [
+    {
+      "name": "New Invoice",
+      "short_name": "Invoice",
+      "description": "Create a new sale invoice or purchase bill",
+      "url": "/?tab=invoices&action=new",
+      "icons": [
+        {
+          "src": "/assets/aistudio/launchericon-192x192_c33b88fd.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Stock & Inventory",
+      "short_name": "Stock",
+      "description": "Check product stock levels and scan SKUs",
+      "url": "/?tab=stock",
+      "icons": [
+        {
+          "src": "/assets/aistudio/launchericon-192x192_c33b88fd.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Party Ledger",
+      "short_name": "Ledger",
+      "description": "Open customer and supplier account statements",
+      "url": "/?tab=ledger",
+      "icons": [
+        {
+          "src": "/assets/aistudio/launchericon-192x192_c33b88fd.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Contacts",
+      "short_name": "Contacts",
+      "description": "Browse supplier and customer contacts",
+      "url": "/?tab=contacts",
+      "icons": [
+        {
+          "src": "/assets/aistudio/launchericon-192x192_c33b88fd.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    }
+  ],
+  "icons": [
+    {
+      "src": "/assets/aistudio/launchericon-192x192_c33b88fd.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/assets/aistudio/launchericon-512x512_e5a133b8.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/assets/aistudio/launchericon-512x512_e5a133b8.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
